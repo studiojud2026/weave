@@ -170,8 +170,12 @@ function renderWeave({
 // SVG builder. Groups rects by color for compact output.
 // ============================================================================
 function buildSvg({
-  cols,
-  rows,
+  outCols,
+  outRows,
+  compCols,
+  compRows,
+  offsetX,
+  offsetY,
   cellSize,
   cells,
   background,
@@ -183,40 +187,41 @@ function buildSvg({
   rotation,
   rotationEdge,
 }) {
-  const w = cols * cellSize;
-  const h = rows * cellSize;
+  const w = outCols * cellSize;
+  const h = outRows * cellSize;
   const buckets = new Map();
   const rot = ((rotation || 0) * Math.PI) / 180;
   const rotated = Math.abs(rot) > 1e-6;
   const cosT = Math.cos(rot);
   const sinT = Math.sin(rot);
-  const cx = cols / 2;
-  const cy = rows / 2;
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      let lookupX = x;
-      let lookupY = y;
+  // Pivot around the visible output's center (in composition space).
+  const cx = offsetX + outCols / 2;
+  const cy = offsetY + outRows / 2;
+  for (let y = 0; y < outRows; y++) {
+    for (let x = 0; x < outCols; x++) {
+      let lookupX = x + offsetX;
+      let lookupY = y + offsetY;
       if (rotated) {
-        const dx = x + 0.5 - cx;
-        const dy = y + 0.5 - cy;
+        const dx = lookupX + 0.5 - cx;
+        const dy = lookupY + 0.5 - cy;
         const rx = dx * cosT - dy * sinT + cx;
         const ry = dx * sinT + dy * cosT + cy;
         lookupX = Math.floor(rx);
         lookupY = Math.floor(ry);
-        const oob =
-          lookupX < 0 || lookupX >= cols || lookupY < 0 || lookupY >= rows;
-        if (oob) {
-          if (rotationEdge === "crop") continue;
-          if (rotationEdge === "clamp") {
-            lookupX = Math.max(0, Math.min(cols - 1, lookupX));
-            lookupY = Math.max(0, Math.min(rows - 1, lookupY));
-          } else {
-            lookupX = ((lookupX % cols) + cols) % cols;
-            lookupY = ((lookupY % rows) + rows) % rows;
-          }
+      }
+      const oob =
+        lookupX < 0 || lookupX >= compCols || lookupY < 0 || lookupY >= compRows;
+      if (oob) {
+        if (rotationEdge === "crop") continue;
+        if (rotationEdge === "clamp") {
+          lookupX = Math.max(0, Math.min(compCols - 1, lookupX));
+          lookupY = Math.max(0, Math.min(compRows - 1, lookupY));
+        } else {
+          lookupX = ((lookupX % compCols) + compCols) % compCols;
+          lookupY = ((lookupY % compRows) + compRows) % compRows;
         }
       }
-      const c = cells[lookupY * cols + lookupX];
+      const c = cells[lookupY * compCols + lookupX];
       if (c === background) continue;
       let s = buckets.get(c);
       if (!s) {
@@ -237,10 +242,10 @@ function buildSvg({
   let grid = "";
   if (showGrid && gridWidth > 0) {
     let lines = "";
-    for (let x = 0; x <= cols; x++) {
+    for (let x = 0; x <= outCols; x++) {
       lines += `<line x1="${x * cellSize}" y1="0" x2="${x * cellSize}" y2="${h}"/>`;
     }
-    for (let y = 0; y <= rows; y++) {
+    for (let y = 0; y <= outRows; y++) {
       lines += `<line x1="0" y1="${y * cellSize}" x2="${w}" y2="${y * cellSize}"/>`;
     }
     grid = `<g stroke="${gridColor}" stroke-opacity="${gridOpacity}" stroke-width="${gridWidth}" shape-rendering="crispEdges">${lines}</g>`;
@@ -332,6 +337,7 @@ const DIAL_CONFIG = {
     rows: [60, 10, 200, 1],
     cellSize: [10, 2, 40, 1],
     rotation: [0, -180, 180, 1],
+    overscan: [1, 1, 3, 0.05],
     rotationEdge: {
       type: "select",
       options: [
@@ -417,6 +423,11 @@ export default function App() {
   const rows = Math.max(1, Math.round(p.grid.rows));
   const cellSize = Math.max(1, Math.round(p.grid.cellSize));
   const seed = Math.round(p.seed.value);
+  const overscan = Math.max(1, p.grid.overscan);
+  const compCols = Math.max(cols, Math.round(cols * overscan));
+  const compRows = Math.max(rows, Math.round(rows * overscan));
+  const offsetX = Math.floor((compCols - cols) / 2);
+  const offsetY = Math.floor((compRows - rows) / 2);
 
   const palette = useMemo(() => {
     const all = [
@@ -451,9 +462,9 @@ export default function App() {
 
   const { warps, wefts } = useMemo(() => {
     const warps = generateThreads({
-      cols,
-      rows,
-      warpCount: Math.round(p.warp.count),
+      cols: compCols,
+      rows: compRows,
+      warpCount: Math.round(p.warp.count * overscan),
       weftCount: 0,
       minWidth,
       maxWidth,
@@ -465,10 +476,10 @@ export default function App() {
       seed,
     }).warps;
     const wefts = generateThreads({
-      cols,
-      rows,
+      cols: compCols,
+      rows: compRows,
       warpCount: 0,
-      weftCount: Math.round(p.weft.count),
+      weftCount: Math.round(p.weft.count * overscan),
       minWidth: minWidthW,
       maxWidth: maxWidthW,
       palette,
@@ -480,8 +491,9 @@ export default function App() {
     }).wefts;
     return { warps, wefts };
   }, [
-    cols,
-    rows,
+    compCols,
+    compRows,
+    overscan,
     p.warp.count,
     p.weft.count,
     minWidth,
@@ -505,8 +517,8 @@ export default function App() {
   const cells = useMemo(
     () =>
       renderWeave({
-        cols,
-        rows,
+        cols: compCols,
+        rows: compRows,
         warps,
         wefts,
         weaveFn,
@@ -515,8 +527,8 @@ export default function App() {
         wrapU: p.polar.enabled,
       }),
     [
-      cols,
-      rows,
+      compCols,
+      compRows,
       warps,
       wefts,
       weaveFn,
@@ -530,8 +542,8 @@ export default function App() {
     () =>
       p.polar.enabled
         ? buildSvgPolar({
-            weaveCols: cols,
-            weaveRows: rows,
+            weaveCols: compCols,
+            weaveRows: compRows,
             cells,
             cellSize,
             innerRadius: p.polar.innerRadius,
@@ -544,8 +556,12 @@ export default function App() {
             gridWidth: p.background.gridWidth,
           })
         : buildSvg({
-            cols,
-            rows,
+            outCols: cols,
+            outRows: rows,
+            compCols,
+            compRows,
+            offsetX,
+            offsetY,
             cellSize,
             cells,
             background: p.background.color,
@@ -573,6 +589,10 @@ export default function App() {
       p.background.gridWidth,
       p.grid.rotation,
       p.grid.rotationEdge,
+      compCols,
+      compRows,
+      offsetX,
+      offsetY,
     ],
   );
 
