@@ -177,6 +177,7 @@ function buildSvg({
   gridColor,
   gridOpacity,
   gridWidth,
+  transparent,
 }) {
   const w = cols * cellSize;
   const h = rows * cellSize;
@@ -212,7 +213,10 @@ function buildSvg({
     }
     grid = `<g stroke="${gridColor}" stroke-opacity="${gridOpacity}" stroke-width="${gridWidth}" shape-rendering="crispEdges">${lines}</g>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges"><rect width="${w}" height="${h}" fill="${background}"/>${layers}${grid}</svg>`;
+  const bgRect = transparent
+    ? ""
+    : `<rect width="${w}" height="${h}" fill="${background}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${bgRect}${layers}${grid}</svg>`;
 }
 
 // ============================================================================
@@ -225,6 +229,7 @@ const DIAL_CONFIG = {
     cellSize: [10, 2, 40, 1],
   },
   background: {
+    transparent: false,
     color: "#d8d6c8",
     showGrid: true,
     gridColor: "#2a2a2a",
@@ -400,6 +405,7 @@ export default function App() {
         cellSize,
         cells,
         background: p.background.color,
+        transparent: p.background.transparent,
         showGrid: p.background.showGrid,
         gridColor: p.background.gridColor,
         gridOpacity: p.background.gridOpacity,
@@ -411,6 +417,7 @@ export default function App() {
       cellSize,
       cells,
       p.background.color,
+      p.background.transparent,
       p.background.showGrid,
       p.background.gridColor,
       p.background.gridOpacity,
