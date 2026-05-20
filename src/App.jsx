@@ -462,7 +462,7 @@ export default function App() {
         <div className="p-8" dangerouslySetInnerHTML={{ __html: svg }} />
       </main>
 
-      <DialRoot position="top-right" />
+      <DialRoot position="top-right" productionEnabled />
     </div>
   );
 }
