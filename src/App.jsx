@@ -105,6 +105,7 @@ function renderWeave({
   weaveFn,
   background,
   weaveAtCrossings,
+  wrapU = false,
 }) {
   // Build per-cell warp / weft selection.
   // For each column, find topmost warp covering that cell at row y.
@@ -122,8 +123,9 @@ function renderWeave({
   };
 
   for (const t of warps) {
-    for (let x = t.pos; x < t.pos + t.width; x++) {
-      if (x < 0 || x >= cols) continue;
+    for (let xi = t.pos; xi < t.pos + t.width; xi++) {
+      const x = wrapU ? ((xi % cols) + cols) % cols : xi;
+      if (!wrapU && (x < 0 || x >= cols)) continue;
       for (let y = t.spanStart; y < t.spanEnd; y++) {
         if (y < 0 || y >= rows) continue;
         if (!dashOn(y, t.dashed, t.dashLen, t.gapLen)) continue;
@@ -220,6 +222,78 @@ function buildSvg({
 }
 
 // ============================================================================
+// Polar SVG builder. Maps each output cell (ox, oy) through (r, theta) into
+// weave-space (u, v), then paints the cell with the looked-up weave color.
+// weave space: cols = angular steps (theta), rows = radial steps (r).
+// ============================================================================
+function buildSvgPolar({
+  weaveCols,
+  weaveRows,
+  cells,
+  cellSize,
+  innerRadius,
+  rotation,
+  background,
+  transparent,
+  showGrid,
+  gridColor,
+  gridOpacity,
+  gridWidth,
+}) {
+  const outCells = 2 * weaveRows;
+  const side = outCells * cellSize;
+  const cx = side / 2;
+  const cy = side / 2;
+  const maxR = weaveRows * cellSize;
+  const innerR = Math.min(maxR * 0.99, innerRadius * maxR);
+  const rotRad = (rotation * Math.PI) / 180;
+
+  const buckets = new Map();
+  for (let oy = 0; oy < outCells; oy++) {
+    for (let ox = 0; ox < outCells; ox++) {
+      const px = (ox + 0.5) * cellSize;
+      const py = (oy + 0.5) * cellSize;
+      const dx = px - cx;
+      const dy = py - cy;
+      const r = Math.sqrt(dx * dx + dy * dy);
+      if (r < innerR || r > maxR) continue;
+      let theta = Math.atan2(dy, dx) + rotRad;
+      const thetaNorm = ((theta / (2 * Math.PI)) % 1 + 1) % 1;
+      const u = Math.min(weaveCols - 1, Math.floor(thetaNorm * weaveCols));
+      const rNorm = (r - innerR) / (maxR - innerR);
+      const v = Math.min(weaveRows - 1, Math.floor(rNorm * weaveRows));
+      const c = cells[v * weaveCols + u];
+      if (!c || c === background) continue;
+      let buf = buckets.get(c) || "";
+      buf += `<rect x="${ox * cellSize}" y="${oy * cellSize}" width="${cellSize}" height="${cellSize}"/>`;
+      buckets.set(c, buf);
+    }
+  }
+
+  let layers = "";
+  for (const [color, rects] of buckets) {
+    layers += `<g fill="${color}">${rects}</g>`;
+  }
+
+  let grid = "";
+  if (showGrid && gridWidth > 0) {
+    let lines = "";
+    for (let x = 0; x <= outCells; x++) {
+      lines += `<line x1="${x * cellSize}" y1="0" x2="${x * cellSize}" y2="${side}"/>`;
+    }
+    for (let y = 0; y <= outCells; y++) {
+      lines += `<line x1="0" y1="${y * cellSize}" x2="${side}" y2="${y * cellSize}"/>`;
+    }
+    grid = `<g stroke="${gridColor}" stroke-opacity="${gridOpacity}" stroke-width="${gridWidth}" shape-rendering="crispEdges">${lines}</g>`;
+  }
+
+  const bgRect = transparent
+    ? ""
+    : `<rect width="${side}" height="${side}" fill="${background}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 ${side} ${side}" shape-rendering="crispEdges">${bgRect}${layers}${grid}</svg>`;
+}
+
+// ============================================================================
 // DialKit config
 // ============================================================================
 const DIAL_CONFIG = {
@@ -262,6 +336,11 @@ const DIAL_CONFIG = {
     },
     shift: [1, 1, 6, 1],
     weaveAtCrossings: true,
+  },
+  polar: {
+    enabled: false,
+    innerRadius: [0.12, 0, 0.9, 0.01],
+    rotation: [0, 0, 360, 1],
   },
   pattern: {
     dashedProb: [0.15, 0, 1, 0.01],
@@ -393,29 +472,57 @@ export default function App() {
         weaveFn,
         background: p.background.color,
         weaveAtCrossings: p.weave.weaveAtCrossings,
+        wrapU: p.polar.enabled,
       }),
-    [cols, rows, warps, wefts, weaveFn, p.background.color, p.weave.weaveAtCrossings],
+    [
+      cols,
+      rows,
+      warps,
+      wefts,
+      weaveFn,
+      p.background.color,
+      p.weave.weaveAtCrossings,
+      p.polar.enabled,
+    ],
   );
 
   const svg = useMemo(
     () =>
-      buildSvg({
-        cols,
-        rows,
-        cellSize,
-        cells,
-        background: p.background.color,
-        transparent: p.background.transparent,
-        showGrid: p.background.showGrid,
-        gridColor: p.background.gridColor,
-        gridOpacity: p.background.gridOpacity,
-        gridWidth: p.background.gridWidth,
-      }),
+      p.polar.enabled
+        ? buildSvgPolar({
+            weaveCols: cols,
+            weaveRows: rows,
+            cells,
+            cellSize,
+            innerRadius: p.polar.innerRadius,
+            rotation: p.polar.rotation,
+            background: p.background.color,
+            transparent: p.background.transparent,
+            showGrid: p.background.showGrid,
+            gridColor: p.background.gridColor,
+            gridOpacity: p.background.gridOpacity,
+            gridWidth: p.background.gridWidth,
+          })
+        : buildSvg({
+            cols,
+            rows,
+            cellSize,
+            cells,
+            background: p.background.color,
+            transparent: p.background.transparent,
+            showGrid: p.background.showGrid,
+            gridColor: p.background.gridColor,
+            gridOpacity: p.background.gridOpacity,
+            gridWidth: p.background.gridWidth,
+          }),
     [
       cols,
       rows,
       cellSize,
       cells,
+      p.polar.enabled,
+      p.polar.innerRadius,
+      p.polar.rotation,
       p.background.color,
       p.background.transparent,
       p.background.showGrid,
