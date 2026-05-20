@@ -181,6 +181,7 @@ function buildSvg({
   gridWidth,
   transparent,
   rotation,
+  rotationEdge,
 }) {
   const w = cols * cellSize;
   const h = rows * cellSize;
@@ -202,7 +203,18 @@ function buildSvg({
         const ry = dx * sinT + dy * cosT + cy;
         lookupX = Math.floor(rx);
         lookupY = Math.floor(ry);
-        if (lookupX < 0 || lookupX >= cols || lookupY < 0 || lookupY >= rows) continue;
+        const oob =
+          lookupX < 0 || lookupX >= cols || lookupY < 0 || lookupY >= rows;
+        if (oob) {
+          if (rotationEdge === "crop") continue;
+          if (rotationEdge === "clamp") {
+            lookupX = Math.max(0, Math.min(cols - 1, lookupX));
+            lookupY = Math.max(0, Math.min(rows - 1, lookupY));
+          } else {
+            lookupX = ((lookupX % cols) + cols) % cols;
+            lookupY = ((lookupY % rows) + rows) % rows;
+          }
+        }
       }
       const c = cells[lookupY * cols + lookupX];
       if (c === background) continue;
@@ -320,6 +332,15 @@ const DIAL_CONFIG = {
     rows: [60, 10, 200, 1],
     cellSize: [10, 2, 40, 1],
     rotation: [0, -180, 180, 1],
+    rotationEdge: {
+      type: "select",
+      options: [
+        { value: "wrap", label: "Wrap (tile)" },
+        { value: "clamp", label: "Clamp (stretch)" },
+        { value: "crop", label: "Crop (show empty)" },
+      ],
+      default: "wrap",
+    },
   },
   background: {
     transparent: false,
@@ -534,6 +555,7 @@ export default function App() {
             gridOpacity: p.background.gridOpacity,
             gridWidth: p.background.gridWidth,
             rotation: p.grid.rotation,
+            rotationEdge: p.grid.rotationEdge,
           }),
     [
       cols,
@@ -550,6 +572,7 @@ export default function App() {
       p.background.gridOpacity,
       p.background.gridWidth,
       p.grid.rotation,
+      p.grid.rotationEdge,
     ],
   );
 
