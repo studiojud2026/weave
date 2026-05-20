@@ -180,13 +180,31 @@ function buildSvg({
   gridOpacity,
   gridWidth,
   transparent,
+  rotation,
 }) {
   const w = cols * cellSize;
   const h = rows * cellSize;
   const buckets = new Map();
+  const rot = ((rotation || 0) * Math.PI) / 180;
+  const rotated = Math.abs(rot) > 1e-6;
+  const cosT = Math.cos(rot);
+  const sinT = Math.sin(rot);
+  const cx = cols / 2;
+  const cy = rows / 2;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
-      const c = cells[y * cols + x];
+      let lookupX = x;
+      let lookupY = y;
+      if (rotated) {
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cy;
+        const rx = dx * cosT - dy * sinT + cx;
+        const ry = dx * sinT + dy * cosT + cy;
+        lookupX = Math.floor(rx);
+        lookupY = Math.floor(ry);
+        if (lookupX < 0 || lookupX >= cols || lookupY < 0 || lookupY >= rows) continue;
+      }
+      const c = cells[lookupY * cols + lookupX];
       if (c === background) continue;
       let s = buckets.get(c);
       if (!s) {
@@ -301,6 +319,7 @@ const DIAL_CONFIG = {
     cols: [60, 10, 200, 1],
     rows: [60, 10, 200, 1],
     cellSize: [10, 2, 40, 1],
+    rotation: [0, -180, 180, 1],
   },
   background: {
     transparent: false,
@@ -514,6 +533,7 @@ export default function App() {
             gridColor: p.background.gridColor,
             gridOpacity: p.background.gridOpacity,
             gridWidth: p.background.gridWidth,
+            rotation: p.grid.rotation,
           }),
     [
       cols,
@@ -529,6 +549,7 @@ export default function App() {
       p.background.gridColor,
       p.background.gridOpacity,
       p.background.gridWidth,
+      p.grid.rotation,
     ],
   );
 
