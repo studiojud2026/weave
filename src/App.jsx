@@ -435,7 +435,7 @@ export default function App() {
   return (
     <div className="w-full h-full flex flex-col">
       <header className="flex items-center gap-3 px-4 py-3 border-b border-neutral-800">
-        <h1 className="text-lg font-semibold tracking-tight">Weave</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Arize Weave</h1>
         <button
           onClick={reseed}
           className="ml-2 inline-flex items-center gap-2 px-3 py-1.5 text-sm bg-neutral-800 hover:bg-neutral-700 rounded"
@@ -463,6 +463,12 @@ export default function App() {
       </main>
 
       <DialRoot position="top-right" productionEnabled />
+      <div
+        className="fixed bottom-2 left-3 text-neutral-500 tracking-widest pointer-events-none select-none"
+        style={{ fontSize: "10px" }}
+      >
+        A STUDIO JUD JOINT
+      </div>
     </div>
   );
 }
